@@ -1,0 +1,8 @@
+# simulator build output
+obj_dir/
+*.vcd
+*.fst
+# python environment
+.venv/
+# scratch experiments
+sandbox/
