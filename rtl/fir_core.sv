@@ -1,8 +1,11 @@
 // -----------------------------------------------------------------------------
 // Module      : fir_core
-// Description : NTAPS-tap direct-form FIR filter, signed Q1.15 samples and
-//               coefficients. One input sample per in_valid_i pulse.
-// Parameters  : NTAPS (number of taps), DATA_W (sample/coefficient width)
+// Description : NTAPS-tap direct-form FIR filter. Signed Q1.15 samples and
+//               coefficients, one input sample per in_valid_i pulse.
+//               Output is rounded (half up) and saturated back to Q1.15.
+// Parameters  : NTAPS  - number of taps (samples kept in the delay line)
+//               DATA_W - sample / coefficient width in bits
+// Latency     : out_valid_o follows in_valid_i by 2 clock cycles
 // Clocks      : clk
 // Resets      : rst_n (active low, asynchronous assert)
 // -----------------------------------------------------------------------------
@@ -27,47 +30,37 @@ module fir_core #(
   output logic signed [DATA_W-1:0] out_data_o
 );
 
-  // ---------------------------------------------------------------------------
-  // Delay line: x_q[0] = newest sample, x_q[k] = sample from k inputs ago.
-  // Same layout as x_hist in the golden model.
-  // ---------------------------------------------------------------------------
+  // Delay line: x_q[0] holds the newest sample, x_q[k] the sample from k inputs ago
   logic signed [DATA_W-1:0] x_q [NTAPS];
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      for(int K=0;K<NTAPS;K++)
+      for (int K = 0; K < NTAPS; K++)
         x_q[K] <= '0;
-      // TODO (Step 6a): clear every x_q entry to 0
-
     end else if (in_valid_i) begin
-      // TODO (Step 6b): newest sample into x_q[0];
-      //                 every older sample moves one place up (x_q[k] gets x_q[k-1])
-         x_q[0]<=in_data_i;
-         for(int K=1;K<NTAPS;K++)
-          x_q[K]<=x_q[K-1];
-       
-
+      x_q[0] <= in_data_i;
+      for (int K = 1; K < NTAPS; K++)
+        x_q[K] <= x_q[K-1];
     end
   end
 
-  // ---------------------------------------------------------------------------
-  // Multiply-accumulate and output: Steps 7 and 8
-  // ---------------------------------------------------------------------------
-  // Each product is Q2.30 (2*DATA_W bits). Adding NTAPS of them needs
-  // $clog2(NTAPS) more bits, so 16 taps -> 32 + 4 = 36-bit accumulator.
+  // Multiply-accumulate. Each product is 2*DATA_W bits (Q2.30); summing NTAPS
+  // of them grows by $clog2(NTAPS) bits, so 16 taps need 32 + 4 = 36 bits.
   localparam int LP_ACC_W = 2*DATA_W + $clog2(NTAPS);
+
   logic signed [LP_ACC_W-1:0] acc;
+  logic signed [LP_ACC_W-1:0] rounded;
+  logic signed [DATA_W-1:0]   y_sat;
 
   always_comb begin
     acc = '0;
-    // TODO (Step 7): add every product x_q[K] * coeff_i[K] into acc
-     for(int K=0;K<NTAPS;K++)
-      acc += x_q[K] * coeff_i[K]; 
-
+    for (int K = 0; K < NTAPS; K++)
+      acc += x_q[K] * coeff_i[K];
   end
-  logic signed [LP_ACC_W-1:0] rounded;
-  logic signed [DATA_W-1:0]   y_sat;
- always_comb begin
+
+  // Back to Q1.15: add half an LSB and shift (round half up), then clamp to
+  // the DATA_W range so an overflow cannot wrap around and flip the sign
+  always_comb begin
     rounded = (acc + (1 <<< (DATA_W-2))) >>> (DATA_W-1);
     if (rounded > (2**(DATA_W-1) - 1))
       y_sat = DATA_W'(2**(DATA_W-1) - 1);
@@ -76,8 +69,8 @@ module fir_core #(
     else
       y_sat = DATA_W'(rounded);
   end
-  // Output register. valid_q marks "x_q was just updated", so the output for
-  // a sample appears two clock edges after its in_valid_i.
+
+  // Output register. valid_q marks the cycle after x_q was updated
   logic                     valid_q;
   logic                     out_valid_q;
   logic signed [DATA_W-1:0] out_data_q;
@@ -87,16 +80,17 @@ module fir_core #(
       valid_q     <= 1'b0;
       out_valid_q <= 1'b0;
       out_data_q  <= '0;
-    end else begin
+    end 
+    else 
+    begin
       valid_q     <= in_valid_i;
       out_valid_q <= valid_q;
-      // Q2.30 -> Q1.15 by dropping 15 fraction bits (Step 8: rounding + saturation)
-    end out_data_q  <= y_sat;
-  end   
+      out_data_q  <= y_sat;
+    end
+  end
 
   assign out_valid_o = out_valid_q;
   assign out_data_o  = out_data_q;
-  
 
 endmodule
 
