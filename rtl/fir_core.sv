@@ -65,7 +65,17 @@ module fir_core #(
       acc += x_q[K] * coeff_i[K]; 
 
   end
-
+  logic signed [LP_ACC_W-1:0] rounded;
+  logic signed [DATA_W-1:0]   y_sat;
+ always_comb begin
+    rounded = (acc + (1 <<< (DATA_W-2))) >>> (DATA_W-1);
+    if (rounded > (2**(DATA_W-1) - 1))
+      y_sat = DATA_W'(2**(DATA_W-1) - 1);
+    else if (rounded < -(2**(DATA_W-1)))
+      y_sat = DATA_W'(-(2**(DATA_W-1)));
+    else
+      y_sat = DATA_W'(rounded);
+  end
   // Output register. valid_q marks "x_q was just updated", so the output for
   // a sample appears two clock edges after its in_valid_i.
   logic                     valid_q;
@@ -81,9 +91,8 @@ module fir_core #(
       valid_q     <= in_valid_i;
       out_valid_q <= valid_q;
       // Q2.30 -> Q1.15 by dropping 15 fraction bits (Step 8: rounding + saturation)
-      out_data_q  <= DATA_W'(acc >>> (DATA_W-1));
-    end
-  end
+    end out_data_q  <= y_sat;
+  end   
 
   assign out_valid_o = out_valid_q;
   assign out_data_o  = out_data_q;

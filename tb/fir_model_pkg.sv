@@ -18,6 +18,7 @@ package fir_model_pkg;
       input logic signed [15:0] h      [NTAPS]);
 
     longint acc = 0;   // 64-bit accumulator: products are Q2.30, so no overflow
+    longint rounded=0;
     
     // TODO (Step 5): multiply-accumulate every tap into acc.
     //   acc must end up as  x_hist[0]*h[0] + x_hist[1]*h[1] + ... (all NTAPS taps)
@@ -27,7 +28,16 @@ package fir_model_pkg;
        
     // Q2.30 sum -> Q1.15 by dropping 15 fraction bits.
     // (Step 8 replaces this line with proper rounding + saturation.)
-    return 16'(acc >>> 15);
+     rounded =(acc + (1<<<14) )>>> 15;
+     if (rounded> 32767)
+      return 16'sd32767;
+      else if(rounded< -32768)
+       return -16'sd32768;
+      else
+        return 16'(rounded);
+     
+
+    
   endfunction
 
 endpackage
