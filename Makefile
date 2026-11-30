@@ -1,7 +1,7 @@
 # fir-accel: build and run the tests with Verilator
 #
 #   make test        run every test and stop at the first failure
-#   make test_mac    run one test (test_model, test_delay, test_mac, test_txn)
+#   make test_mac    run one test (test_model, test_delay, test_mac, test_txn, test_drv)
 #   make lint        lint the RTL with all warnings enabled
 #   make clean       remove build output
 
@@ -12,13 +12,14 @@ BUILD     := obj_dir
 RTL   := rtl/fir_core.sv
 MODEL := tb/fir_model_pkg.sv
 
-TESTS := test_model test_delay test_mac test_txn
+TESTS := test_model test_delay test_mac test_txn test_drv
 
 # Source files each test needs (package first, then RTL, then the testbench)
 SRC_test_model := $(MODEL) tb/test_model.sv
 SRC_test_delay := $(RTL) tb/test_delay.sv
 SRC_test_mac   := $(MODEL) $(RTL) tb/test_mac.sv
-SRC_test_txn   := tb/fir_tb_pkg.sv tb/test_txn.sv
+SRC_test_txn   := tb/fir_if.sv tb/fir_tb_pkg.sv tb/test_txn.sv
+SRC_test_drv   := $(MODEL) tb/fir_if.sv tb/fir_tb_pkg.sv $(RTL) tb/test_drv.sv
 
 .PHONY: test lint clean $(TESTS)
 
