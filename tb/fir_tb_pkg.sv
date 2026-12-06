@@ -3,6 +3,7 @@
 // Description : Class-based testbench components for fir_core.
 // -----------------------------------------------------------------------------
 package fir_tb_pkg;
+  import fir_model_pkg::*;
 
   // One input sample, which is randomized with constraints which are weighted 
   class fir_txn;
@@ -53,6 +54,76 @@ package fir_tb_pkg;
     task idle();
       @(vif.drv_cb);
       vif.drv_cb.in_valid <= 1'b0;
+    endtask
+  endclass
+
+  // Monitor: watches the pins only (never drives them) and turns what it sees
+  // back into numbers for the scoreboard.
+  class fir_monitor;
+    virtual fir_if vif;
+    mailbox #(logic signed [15:0]) in_mbx  = new();  // samples the DUT accepted
+    mailbox #(logic signed [15:0]) out_mbx = new();  // outputs the DUT produced
+
+    function new(virtual fir_if vif);
+      this.vif = vif;
+    endfunction
+
+    task run();
+      forever begin
+        @(vif.mon_cb);
+        if (vif.mon_cb.in_valid)  in_mbx.put(vif.mon_cb.in_data);
+        if (vif.mon_cb.out_valid) out_mbx.put(vif.mon_cb.out_data);
+      end
+    endtask
+  endclass
+
+  // Scoreboard: predicts every output with the golden model and checks the DUT
+  class fir_scoreboard;
+    logic signed [15:0] coeff    [NTAPS];
+    logic signed [15:0] hist     [NTAPS];
+    logic signed [15:0] expected [$];
+    int n_checked = 0;
+    int errors    = 0;
+
+    function new(logic signed [15:0] coeff [NTAPS]);
+      this.coeff = coeff;
+      foreach (hist[k]) hist[k] = '0;
+    endfunction
+
+    // One accepted input: shift it into the model's delay line, queue the prediction
+    function void write_in(logic signed [15:0] s);
+      for (int k = NTAPS-1; k > 0; k--) hist[k] = hist[k-1];
+      hist[0] = s;
+      expected.push_back(fir_model(hist, coeff));
+    endfunction
+
+    // One DUT output: compare it with the oldest prediction
+    function void write_out(logic signed [15:0] y);
+      logic signed [15:0] exp_v;
+      if (expected.size()== 0) begin
+        $display("UNEXPECTED output %0d(no prediction)", y);
+        errors++;
+        return;
+        end
+        exp_v=expected.pop_front();
+        n_checked++;
+        if(y !== exp_v)begin
+          errors++;
+           $display("MISMATCH #%0d: got %0d expected %0d", n_checked, y, exp_v);
+        end
+
+        
+       
+
+    endfunction
+
+    // Pull from the monitor's mailboxes forever
+    task run(fir_monitor mon);
+      logic signed [15:0] v;
+      fork
+        forever begin mon.in_mbx.get(v);  write_in(v);  end
+        forever begin mon.out_mbx.get(v); write_out(v); end
+      join_none
     endtask
   endclass
 
