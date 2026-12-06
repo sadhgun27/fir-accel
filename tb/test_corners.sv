@@ -54,13 +54,19 @@ module test_corners;
     // TODO (DV6a) Case 2: exact +0.5 LSB tie, which must round UP.
     //   Use h[0] = 1, the smallest coefficient. Pick x[0] so that acc = 2^14 exactly
     //   (half of one output LSB), then work out y_hand.
-
+     x = '{default: 0};  h = '{default: 0};
+     x[0] = 16'sd16384;  h[0] = 16'sd1;
+     run_case("+0.5 tie rounds up", 16'sd1);
     // TODO (DV6b) Case 3: exact -0.5 LSB tie. Same as case 2 but negative.
     //   Round half UP means toward +infinity: is -0.5 LSB -> -1 or 0?
-
+       x='{default:0}; h= '{default:0};
+       x[0]=-16'sd16384; h[0] = 16'sd1;
+       run_case("-0.5 tie rounds up to 0", 16'sd0);
     // TODO (DV6c) Case 4: -1 x -1 on ALL 16 taps.
     //   acc = 16 * 2^30 = 2^34: this tests the 4 guard bits in the 36-bit accumulator.
     //   Hint: '{default: ...} sets every element.
+         x = '{default: -16'sd32768};  h = '{default:  -16'sd32768};
+       run_case("-1 x -1, all 16 taps",  16'sd32767);
 
     // TODO (DV6d) Case 5: rounding pushes the result into saturation.
     //   Goal: acc = 32767 * 32768 + 16384 (= 32767.5 output LSBs).
