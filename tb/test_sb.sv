@@ -53,6 +53,7 @@ module test_sb;
              sb.n_checked, N, sb.errors, sb.expected.size());
     $display("%s", (sb.n_checked == N && sb.errors == 0 && sb.expected.size() == 0)
                    ? "SB PASS" : "SB FAIL");
+    $display("COVERAGE input samples: %0.1f%%", sb.cov.cg_in.get_inst_coverage());
     $finish;
   end
 endmodule

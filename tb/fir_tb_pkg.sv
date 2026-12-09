@@ -77,6 +77,33 @@ package fir_tb_pkg;
     endtask
   endclass
 
+  // Functional coverage: counts which interesting values the test actually reached
+  class fir_coverage;
+    logic signed [15:0] s;   // the input sample being sampled
+
+    covergroup cg_in;
+      cp_sample: coverpoint s {
+        bins min  = {-16'sd32768};   // -32768 (-1.0): the -1 x -1 corner
+        // TODO (DV4a): four more bins
+        bins max ={16'sd32767};
+        bins zero= {16'sd0};
+        //   neg  : every value from -32767 to -1   (range syntax: {[a:b]})
+        bins neg = {[-32767:-1]};
+        //   pos  : every value from 1 to 32766
+        bins pos = {[1:32766]};
+      }
+    endgroup
+
+    function new();
+      cg_in = new();
+    endfunction
+
+    function void sample_in(logic signed [15:0] v);
+      s = v;
+      cg_in.sample();
+    endfunction
+  endclass
+
   // Scoreboard: predicts every output with the golden model and checks the DUT
   class fir_scoreboard;
     logic signed [15:0] coeff    [NTAPS];
@@ -84,14 +111,17 @@ package fir_tb_pkg;
     logic signed [15:0] expected [$];
     int n_checked = 0;
     int errors    = 0;
+    fir_coverage cov;
 
     function new(logic signed [15:0] coeff [NTAPS]);
       this.coeff = coeff;
       foreach (hist[k]) hist[k] = '0;
+      cov = new();
     endfunction
 
     // One accepted input: shift it into the model's delay line, queue the prediction
     function void write_in(logic signed [15:0] s);
+      cov.sample_in(s);
       for (int k = NTAPS-1; k > 0; k--) hist[k] = hist[k-1];
       hist[0] = s;
       expected.push_back(fir_model(hist, coeff));
