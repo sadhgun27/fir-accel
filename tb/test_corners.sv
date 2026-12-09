@@ -72,6 +72,10 @@ module test_corners;
     //   Goal: acc = 32767 * 32768 + 16384 (= 32767.5 output LSBs).
     //   Tap 0 gives 32767 * 32768 with h[0] = -32768 and x[0] = ?
     //   Tap 1 adds the extra 16384 the same way as case 2.
+       x = '{default: 0};  h = '{default: 0};
+      x[0] = -16'sd32767;  h[0] = -16'sd32768;
+      x[1] = 16'sd16384;  h[1] = 16'sd1;
+      run_case("rounding pushes into saturation", 16'sd32767);
 
     $display("%s", (errors == 0) ? "CORNERS PASS" : "CORNERS FAIL");
     $finish;
