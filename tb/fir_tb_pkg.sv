@@ -80,6 +80,7 @@ package fir_tb_pkg;
   // Functional coverage: counts which interesting values the test actually reached
   class fir_coverage;
     logic signed [15:0] s;   // the input sample being sampled
+    bit minmin;              // 1 if this output used a -1 x -1 product (on any tap)
 
     covergroup cg_in;
       cp_sample: coverpoint s {
@@ -94,13 +95,26 @@ package fir_tb_pkg;
       }
     endgroup
 
+    // DV4c: one bin, "the -1 x -1 product happened at least once"
+    covergroup cg_minmin;
+      cp_minmin: coverpoint minmin {
+        bins hit = {1};
+      }
+    endgroup
+
     function new();
-      cg_in = new();
+      cg_in     = new();
+      cg_minmin = new();
     endfunction
 
     function void sample_in(logic signed [15:0] v);
       s = v;
       cg_in.sample();
+    endfunction
+
+    function void sample_minmin(bit v);
+      minmin = v;
+      cg_minmin.sample();
     endfunction
   endclass
 
@@ -121,10 +135,20 @@ package fir_tb_pkg;
 
     // One accepted input: shift it into the model's delay line, queue the prediction
     function void write_in(logic signed [15:0] s);
+      bit minmin;
       cov.sample_in(s);
       for (int k = NTAPS-1; k > 0; k--) hist[k] = hist[k-1];
       hist[0] = s;
+
+      // DV4c: did any tap multiply -32768 by -32768 for this output?
+      minmin = 0;
+      // TODO (DV4c): fill the 3 blanks, then remove the // from both lines
+      for (int k = 0; k < NTAPS; k++)
+      if (hist[k] == -16'sd32768 && coeff[k] == -16'sd32768) minmin = 1;
+      cov.sample_minmin(minmin);
+
       expected.push_back(fir_model(hist, coeff));
+    
     endfunction
 
     // One DUT output: compare it with the oldest prediction
