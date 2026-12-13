@@ -27,7 +27,8 @@ module test_sb;
     fir_txn        t;
     static int N = 300;
 
-    for (int k = 0; k < NTAPS; k++) coeff[k] = 16'($urandom);
+    for (int k = 0; k < NTAPS; k++)
+     coeff[k] = ($urandom_range(0,3)==0) ?-16'sd32768 :16'($urandom);
     drv = new(vif);
     mon = new(vif);
     sb  = new(coeff);
