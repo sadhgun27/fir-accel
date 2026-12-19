@@ -6,8 +6,9 @@
 #   make clean       remove build output
 
 VERILATOR ?= verilator
-VFLAGS    := --binary --timing -Wno-fatal
+VFLAGS    := --binary --timing --assert -Wno-fatal
 BUILD     := obj_dir
+# idea: run test_sb with several seeds, each seed = a new coefficient set
 
 RTL   := rtl/fir_core.sv
 MODEL := tb/fir_model_pkg.sv
@@ -20,8 +21,8 @@ SRC_test_delay := $(RTL) tb/test_delay.sv
 SRC_test_mac   := $(MODEL) $(RTL) tb/test_mac.sv
 SRC_test_txn   := $(MODEL) tb/fir_if.sv tb/fir_tb_pkg.sv tb/test_txn.sv
 SRC_test_drv   := $(MODEL) tb/fir_if.sv tb/fir_tb_pkg.sv $(RTL) tb/test_drv.sv
-SRC_test_sb    := $(MODEL) tb/fir_if.sv tb/fir_tb_pkg.sv $(RTL) tb/test_sb.sv
-SRC_test_corners := $(MODEL) $(RTL) tb/test_corners.sv
+SRC_test_sb    := $(MODEL) tb/fir_if.sv tb/fir_tb_pkg.sv $(RTL) tb/fir_sva.sv tb/test_sb.sv
+SRC_test_corners := $(MODEL) $(RTL) tb/fir_sva.sv tb/test_corners.sv
 
 .PHONY: test lint clean $(TESTS)
 
@@ -34,8 +35,8 @@ $(TESTS):
 	@mkdir -p $(BUILD)/$@
 	@$(VERILATOR) $(VFLAGS) --top-module $@ --Mdir $(BUILD)/$@ -o sim $(SRC_$@) \
 	  > $(BUILD)/$@/build.log 2>&1 || { cat $(BUILD)/$@/build.log; exit 1; }
-	@$(BUILD)/$@/sim | tee $(BUILD)/$@/run.log | grep -E 'PASS|FAIL|MISMATCH'
-	@! grep -qE 'FAIL|MISMATCH' $(BUILD)/$@/run.log
+	@$(BUILD)/$@/sim | tee $(BUILD)/$@/run.log | grep -E 'PASS|FAIL|MISMATCH|Assertion failed'
+	@! grep -qE 'FAIL|MISMATCH|Assertion failed' $(BUILD)/$@/run.log
 
 lint:
 	$(VERILATOR) --lint-only -Wall $(RTL)
