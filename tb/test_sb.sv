@@ -56,6 +56,7 @@ module test_sb;
                    ? "SB PASS" : "SB FAIL");
     $display("COVERAGE input samples: %0.1f%%", sb.cov.cg_in.get_inst_coverage());
     $display("COVERAGE -1 x -1 event: %0.1f%%", sb.cov.cg_minmin.get_inst_coverage());
+    $display("COVERAGE output: %0.1f%%", sb.cov.cg_out.get_inst_coverage());
     $finish;
   end
 endmodule

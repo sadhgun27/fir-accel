@@ -81,6 +81,7 @@ package fir_tb_pkg;
   class fir_coverage;
     logic signed [15:0] s;   // the input sample being sampled
     bit minmin;              // 1 if this output used a -1 x -1 product (on any tap)
+    logic signed [15:0] y_s; // the output value being sampled (DV4b)
 
     covergroup cg_in;
       cp_sample: coverpoint s {
@@ -102,9 +103,19 @@ package fir_tb_pkg;
       }
     endgroup
 
+    // DV4b: output bins, "did the output ever clamp at the bottom / the top?"
+    covergroup cg_out;
+      cp_y: coverpoint y_s {
+        bins sat_lo = {-16'sd32768};          // the smallest int16 value
+        bins sat_hi = {16'sd32767};          // the largest int16 value
+        bins other  = {[-32767:32766]};  // everything in between
+      }
+    endgroup
+
     function new();
       cg_in     = new();
       cg_minmin = new();
+      cg_out    = new();
     endfunction
 
     function void sample_in(logic signed [15:0] v);
@@ -115,6 +126,11 @@ package fir_tb_pkg;
     function void sample_minmin(bit v);
       minmin = v;
       cg_minmin.sample();
+    endfunction
+
+    function void sample_out(logic signed [15:0] v);
+      y_s = v;
+      cg_out.sample();
     endfunction
   endclass
 
@@ -164,8 +180,9 @@ package fir_tb_pkg;
         if(y !== exp_v)begin
           errors++;
            $display("MISMATCH #%0d: got %0d expected %0d", n_checked, y, exp_v);
+           return;
         end
-
+        cov.sample_out(y);
         
        
 
