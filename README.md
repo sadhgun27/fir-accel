@@ -1,10 +1,9 @@
 # fir-accel
 
-A 16-tap fixed-point FIR filter in SystemVerilog, verified bit-exact against a
-golden model with a self-checking scoreboard.
-
-This is milestone 1 of a larger DSP accelerator: the filter core on its own,
-with no bus interface yet.
+A 16-tap fixed-point FIR filter in SystemVerilog, with a class-based testbench
+that checks it bit-exact against a golden model. Functional coverage shows the
+hard cases were reached, assertions check timing on every clock, and every check
+was proven by injecting a bug on purpose and watching it fail.
 
 ## Design
 
@@ -26,10 +25,10 @@ in_data_i ─▶ x_q[0] ─▶ x_q[1] ─▶ ... ─▶ x_q[15]
 | Taps (`NTAPS`) | 16 (parameter) |
 | Sample and coefficient format | signed Q1.15, 16 bits (`DATA_W`) |
 | Product format | Q2.30, 32 bits |
-| Accumulator | 36 bits (32 + log2(16)), so the sum cannot overflow |
+| Accumulator | 36 bits (32 + log2(16)), so the sum of 16 products cannot overflow |
 | Output conversion | round half up (`(acc + 2^14) >>> 15`), then saturate to [-32768, 32767] |
-| Latency | 2 clock cycles from `in_valid_i` to `out_valid_o` |
-| Reset | `rst_n`, active low, asynchronous assert |
+| Latency | 2 clocks from `in_valid_i` to `out_valid_o` (delay line + output register) |
+| Reset | `rst_n`, active low, asynchronous |
 
 ### Ports
 
@@ -39,67 +38,107 @@ in_data_i ─▶ x_q[0] ─▶ x_q[1] ─▶ ... ─▶ x_q[15]
 | `rst_n` | in | 1 | active-low reset |
 | `in_valid_i` | in | 1 | a new sample is on `in_data_i` this cycle |
 | `in_data_i` | in | 16 | input sample, Q1.15 |
-| `coeff_i[16]` | in | 16 each | filter coefficients h[0]..h[15], Q1.15 |
+| `coeff_i[16]` | in | 16 each | coefficients h[0]..h[15], Q1.15 |
 | `out_valid_o` | out | 1 | `out_data_o` holds a new output sample |
 | `out_data_o` | out | 16 | filtered output sample, Q1.15 |
 
-Why round and saturate: the 36-bit sum has to shrink to 16 bits at the output.
-Truncating would always round down (a DC bias), and wrapping on overflow would
-flip the sign of large outputs. Precision is kept in full through the whole sum
-and reduced only once, at the end.
+**Why round and saturate:** the 36-bit sum has to shrink to 16 bits. Truncating
+would always round down (an average error of -½ LSB), and wrapping on overflow
+would flip the sign of large outputs. Full precision is kept through the whole
+sum and reduced only once, at the end.
 
 ## Verification
 
-| Test | What it checks |
+```
+ fir_txn ─▶ driver ─▶ [ fir_core ] ─▶ monitor ─▶ scoreboard ◀─ golden model
+                           │                         │
+                     assertions (bound)          coverage
+```
+
+| Part | What it does |
 |---|---|
-| `test_model` | the golden model against hand-calculated results (0.75 × 0.5 = 12288) |
-| `test_delay` | the delay line: pushes 1, 2, 3, 4 and checks every register after each push |
-| `test_mac` | the full filter against the golden model through a scoreboard |
+| Golden model | software version of the filter (`tb/fir_model_pkg.sv`), gives the exact expected 16-bit output |
+| Transaction + constraint | random samples with -32768, 32767 and 0 forced to about 10% each, since plain random almost never hits them |
+| Interface + clocking blocks | driver changes inputs just after the clock edge, monitor samples just before it, so there are no races |
+| Monitor | watches the pins only and passes inputs and outputs to the scoreboard through mailboxes |
+| Scoreboard | queues one prediction per input, compares every output with the oldest prediction (`!==`), and fails on a wrong value, an extra output or a missing output |
+| Coverage | input values, the -1 × -1 product on any tap, and output saturation at both limits |
+| Assertions | 4 rules bound into the design with `bind`, checked every clock |
+| Corner cases | 5 directed cases, each checked against the golden model **and** a hand-worked value |
 
-`test_mac` feeds an impulse (0.5 followed by zeros, so the output equals 0.5·h[k])
-and then 200 random full-scale samples. Each input is also sent to the golden
-model, whose prediction goes into a queue; each valid output is compared with
-the oldest prediction. The coefficients sum to about 6 in magnitude, so random
-inputs regularly drive the output into saturation.
+### Assertions (`sva/fir_sva.sv`)
 
-Results:
+| Name | Rule |
+|---|---|
+| `a_reset_idle` | during reset the output is idle and zero |
+| `a_latency` | `out_valid_o` equals `in_valid_i` from 2 clocks earlier |
+| `a_shift_in` | a valid input sample appears in `x_q[0]` on the next clock |
+| `a_clamp_hi` | a rounded value above 32767 gives exactly 32767 |
 
-```
-test_model   Test 1 PASS, Test 2 PASS
-test_delay   DELAY LINE PASS (0 errors)
-test_mac     MAC PASS: 216 outputs checked, 0 mismatches
-lint         0 warnings (Verilator -Wall)
-```
+### Corner cases (`tests/test_corners.sv`)
 
-When rounding was added, the golden model was updated first. The scoreboard
-reported 129 mismatches, each off by exactly one LSB, which showed it detects a
-one-bit rounding difference. Updating the RTL brought it back to 0 mismatches.
+| Case | Expected |
+|---|---|
+| -1 × -1 on one tap (the only product that overflows Q1.15) | 32767 |
+| exact +0.5 LSB tie | rounds up to 1 |
+| exact -0.5 LSB tie (round half up = toward +infinity) | 0 |
+| -1 × -1 on all 16 taps (sum 2^34, tests the 4 guard bits) | 32767 |
+| 32767.5 LSB, rounding pushes into saturation | 32767 |
 
-## Running it
+## Results
 
-Needs Verilator 5 (developed with 5.052).
+| Check | Result |
+|---|---|
+| Tests | 7 / 7 pass |
+| Random test (`test_sb`) | 300 of 300 outputs checked, 0 mismatches, 0 left over |
+| Coverage | input values 100%, -1 × -1 event 100%, output saturation 100% |
+| Assertions | 4 active, none fire on the correct design |
+| Lint | 0 warnings (Verilator `-Wall`) |
 
-```
-make test        # all tests
-make test_mac    # one test
-make lint        # Verilator lint, all warnings on
-make clean
-```
+## Bugs found and checks proven
+
+Each check was proven by breaking the design on purpose and confirming it fails.
+
+| Bug | Caught by | Result |
+|---|---|---|
+| Rounding removed | scoreboard | 89 of 300 outputs wrong, each exactly 1 LSB low |
+| Output valid path shortened (latency 2 → 1) | `a_latency` | fired at sim time 35, the first output |
+| Delay line stores 0 instead of the new sample | `a_shift_in` | fired at sim time 35, naming `x_q[0]` |
+| Clamp removed | scoreboard + `a_clamp_hi` | 29 of 216 outputs wrapped negative (e.g. -19827 instead of 32767); assertion fired at sim time 115 |
+| -1 × -1 never reached with uniform random coefficients | coverage | 0% → 100% after biasing coefficients to -32768 one time in four |
+
+Two real findings along the way:
+- When rounding was added to the golden model before the RTL, the scoreboard
+  reported 129 mismatches, each off by exactly 1 LSB.
+- A corner-case hand value written as `16'sd32768` wrapped to -32768. The DUT and
+  the model agreed with each other, which pointed at the test, not the design.
 
 ## Repository layout
 
 ```
-rtl/   fir_core.sv           synthesizable design
-tb/    fir_model_pkg.sv      golden model
-       test_model.sv         golden model check
-       test_delay.sv         delay line test
-       test_mac.sv           scoreboard test against the golden model
+rtl/    fir_core.sv                         the design
+tb/     fir_if.sv                           interface + clocking blocks
+        fir_model_pkg.sv                    golden model
+        fir_tb_pkg.sv                       transaction, driver, monitor, coverage, scoreboard
+sva/    fir_sva.sv                          assertions, bound into fir_core
+tests/  test_model.sv  test_delay.sv  test_mac.sv  test_txn.sv
+        test_drv.sv    test_sb.sv     test_corners.sv
 Makefile
+HOW_TO_RUN.md                               setup and troubleshooting
 ```
 
-## Next steps
+## Running it
 
-- Class-based constrained-random testbench with functional coverage and SVA
-- Directed corner cases: -1 × -1, exact rounding halves, both saturation limits
-- Synthesis area and timing report
-- AXI-Stream interface with back-pressure
+Needs Verilator 5 (developed with 5.052). Setup steps are in `HOW_TO_RUN.md`.
+
+```
+make test        # build and run all 7 tests
+make test_sb     # run one test
+make lint        # Verilator lint, all warnings on
+make clean
+```
+
+## What I would add next
+
+A ready/valid handshake on the output. The filter currently has no `ready`
+input, so it cannot wait if the block receiving its output is busy.
