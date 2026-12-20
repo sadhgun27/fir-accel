@@ -44,38 +44,35 @@ module test_corners;
   endtask
 
   initial begin
-    // Case 1 (example): -1 x -1 on one tap.
+    // Case 1: -1 x -1 on one tap.
     //   acc = (-32768)(-32768) = 2^30 = +1.0 in Q2.30
     //   rounded = (2^30 + 2^14) >>> 15 = 32768, which does not fit, so saturate -> 32767
     x = '{default: 0};  h = '{default: 0};
     x[0] = -16'sd32768;  h[0] = -16'sd32768;
     run_case("-1 x -1, one tap", 16'sd32767);
 
-    // TODO (DV6a) Case 2: exact +0.5 LSB tie, which must round UP.
-    //   Use h[0] = 1, the smallest coefficient. Pick x[0] so that acc = 2^14 exactly
-    //   (half of one output LSB), then work out y_hand.
-     x = '{default: 0};  h = '{default: 0};
-     x[0] = 16'sd16384;  h[0] = 16'sd1;
-     run_case("+0.5 tie rounds up", 16'sd1);
-    // TODO (DV6b) Case 3: exact -0.5 LSB tie. Same as case 2 but negative.
-    //   Round half UP means toward +infinity: is -0.5 LSB -> -1 or 0?
-       x='{default:0}; h= '{default:0};
-       x[0]=-16'sd16384; h[0] = 16'sd1;
-       run_case("-0.5 tie rounds up to 0", 16'sd0);
-    // TODO (DV6c) Case 4: -1 x -1 on ALL 16 taps.
-    //   acc = 16 * 2^30 = 2^34: this tests the 4 guard bits in the 36-bit accumulator.
-    //   Hint: '{default: ...} sets every element.
-         x = '{default: -16'sd32768};  h = '{default:  -16'sd32768};
-       run_case("-1 x -1, all 16 taps",  16'sd32767);
+    // Case 2: exact +0.5 LSB tie must round up.
+    //   16384 * 1 = 2^14 = half of one output LSB -> rounds to 1
+    x = '{default: 0};  h = '{default: 0};
+    x[0] = 16'sd16384;  h[0] = 16'sd1;
+    run_case("+0.5 tie rounds up", 16'sd1);
 
-    // TODO (DV6d) Case 5: rounding pushes the result into saturation.
-    //   Goal: acc = 32767 * 32768 + 16384 (= 32767.5 output LSBs).
-    //   Tap 0 gives 32767 * 32768 with h[0] = -32768 and x[0] = ?
-    //   Tap 1 adds the extra 16384 the same way as case 2.
-       x = '{default: 0};  h = '{default: 0};
-      x[0] = -16'sd32767;  h[0] = -16'sd32768;
-      x[1] = 16'sd16384;  h[1] = 16'sd1;
-      run_case("rounding pushes into saturation", 16'sd32767);
+    // Case 3: exact -0.5 LSB tie. Round half up means toward +infinity -> 0, not -1
+    x = '{default: 0};  h = '{default: 0};
+    x[0] = -16'sd16384;  h[0] = 16'sd1;
+    run_case("-0.5 tie rounds up to 0", 16'sd0);
+
+    // Case 4: -1 x -1 on all 16 taps.
+    //   acc = 16 * 2^30 = 2^34: exercises the 4 guard bits of the 36-bit accumulator
+    x = '{default: -16'sd32768};  h = '{default: -16'sd32768};
+    run_case("-1 x -1, all 16 taps", 16'sd32767);
+
+    // Case 5: rounding pushes the result into saturation.
+    //   acc = 32767 * 32768 + 16384 = 32767.5 output LSBs -> rounds to 32768 -> clamp to 32767
+    x = '{default: 0};  h = '{default: 0};
+    x[0] = -16'sd32767;  h[0] = -16'sd32768;
+    x[1] = 16'sd16384;   h[1] = 16'sd1;
+    run_case("rounding pushes into saturation", 16'sd32767);
 
     $display("%s", (errors == 0) ? "CORNERS PASS" : "CORNERS FAIL");
     $finish;

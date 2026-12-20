@@ -12,17 +12,20 @@ BUILD     := obj_dir
 
 RTL   := rtl/fir_core.sv
 MODEL := tb/fir_model_pkg.sv
+IF    := tb/fir_if.sv
+TBPKG := tb/fir_tb_pkg.sv
+SVA   := sva/fir_sva.sv
 
 TESTS := test_model test_delay test_mac test_txn test_drv test_sb test_corners
 
-# Source files each test needs (package first, then RTL, then the testbench)
-SRC_test_model := $(MODEL) tb/test_model.sv
-SRC_test_delay := $(RTL) tb/test_delay.sv
-SRC_test_mac   := $(MODEL) $(RTL) tb/test_mac.sv
-SRC_test_txn   := $(MODEL) tb/fir_if.sv tb/fir_tb_pkg.sv tb/test_txn.sv
-SRC_test_drv   := $(MODEL) tb/fir_if.sv tb/fir_tb_pkg.sv $(RTL) tb/test_drv.sv
-SRC_test_sb    := $(MODEL) tb/fir_if.sv tb/fir_tb_pkg.sv $(RTL) tb/fir_sva.sv tb/test_sb.sv
-SRC_test_corners := $(MODEL) $(RTL) tb/fir_sva.sv tb/test_corners.sv
+# Source files each test needs (packages first, then RTL, then assertions, then the test)
+SRC_test_model   := $(MODEL) tests/test_model.sv
+SRC_test_delay   := $(RTL) tests/test_delay.sv
+SRC_test_mac     := $(MODEL) $(RTL) tests/test_mac.sv
+SRC_test_txn     := $(MODEL) $(IF) $(TBPKG) tests/test_txn.sv
+SRC_test_drv     := $(MODEL) $(IF) $(TBPKG) $(RTL) tests/test_drv.sv
+SRC_test_sb      := $(MODEL) $(IF) $(TBPKG) $(RTL) $(SVA) tests/test_sb.sv
+SRC_test_corners := $(MODEL) $(RTL) $(SVA) tests/test_corners.sv
 
 .PHONY: test lint clean $(TESTS)
 

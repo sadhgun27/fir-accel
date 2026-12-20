@@ -24,26 +24,22 @@ module fir_sva #(
 
   localparam logic signed [DATA_W-1:0] LP_MAX = DATA_W'(2**(DATA_W-1) - 1);
 
-  // Worked example: during reset, the output must be idle and zero
+  // Reset: the output must be idle and zero
   a_reset_idle: assert property (@(posedge clk)
     !rst_n |-> (!out_valid_o && out_data_o == '0))
     else $error("SVA a_reset_idle: output not zero during reset");
 
-  // latency. out_valid_o must equal what in_valid_i was
-  //               2 clocks ago. Tool: $past(signal, N)
+  // Latency: out_valid_o must equal in_valid_i from 2 clocks earlier
   a_latency: assert property (@(posedge clk) disable iff (!rst_n)
     out_valid_o == $past(in_valid_i, 2))
     else $error("SVA a_latency: out_valid_o is not in_valid_i delayed by 2");
 
-  //  delay line. If in_valid_i is high on this clock, then on the
-  //               NEXT clock x0 must hold the in_data_i from this clock.
-  //               |=> (next clock) and $past(signal)
+  // Delay line: a valid input sample must appear in x_q[0] on the next clock
   a_shift_in: assert property (@(posedge clk) disable iff (!rst_n)
     in_valid_i |=> (x0 == $past(in_data_i)))
     else $error("SVA a_shift_in: x_q[0] did not take the new sample");
 
-  // top clamp. If the rounded value is above LP_MAX, then y_sat
-  //               must be exactly LP_MAX (on the same clock, so use |-> )
+  // Top clamp: a rounded value above LP_MAX must give exactly LP_MAX (same clock)
   a_clamp_hi: assert property (@(posedge clk) disable iff (!rst_n)
     rounded > ACC_W'(LP_MAX) |-> (y_sat == LP_MAX))
     else $error("SVA a_clamp_hi: big value was not clamped to the max");

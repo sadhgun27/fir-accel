@@ -7,7 +7,7 @@ module test_model;
   logic signed [15:0] y;
 
   initial begin
-    // Test 1: your hand calculation, 0.75 x 0.5 = 0.375, on tap 0 only
+    // Test 1: 0.75 x 0.5 = 0.375 (hand calculation), on tap 0 only
     x = '{default: 0};  h = '{default: 0};
     x[0] = 16'sd24576;  h[0] = 16'sd16384;
     y = fir_model(x, h);

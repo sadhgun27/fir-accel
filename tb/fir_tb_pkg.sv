@@ -85,14 +85,11 @@ package fir_tb_pkg;
 
     covergroup cg_in;
       cp_sample: coverpoint s {
-        bins min  = {-16'sd32768};   // -32768 (-1.0): the -1 x -1 corner
-        // TODO (DV4a): four more bins
-        bins max ={16'sd32767};
-        bins zero= {16'sd0};
-        //   neg  : every value from -32767 to -1   (range syntax: {[a:b]})
-        bins neg = {[-32767:-1]};
-        //   pos  : every value from 1 to 32766
-        bins pos = {[1:32766]};
+        bins min  = {-16'sd32768};   // -1.0: the -1 x -1 corner
+        bins max  = {16'sd32767};    // ~+1.0
+        bins zero = {16'sd0};
+        bins neg  = {[-32767:-1]};   // every other negative value
+        bins pos  = {[1:32766]};     // every other positive value
       }
     endgroup
 
@@ -156,11 +153,10 @@ package fir_tb_pkg;
       for (int k = NTAPS-1; k > 0; k--) hist[k] = hist[k-1];
       hist[0] = s;
 
-      // DV4c: did any tap multiply -32768 by -32768 for this output?
+      // Did any tap multiply -32768 by -32768 for this output?
       minmin = 0;
-      // TODO (DV4c): fill the 3 blanks, then remove the // from both lines
       for (int k = 0; k < NTAPS; k++)
-      if (hist[k] == -16'sd32768 && coeff[k] == -16'sd32768) minmin = 1;
+        if (hist[k] == -16'sd32768 && coeff[k] == -16'sd32768) minmin = 1;
       cov.sample_minmin(minmin);
 
       expected.push_back(fir_model(hist, coeff));
