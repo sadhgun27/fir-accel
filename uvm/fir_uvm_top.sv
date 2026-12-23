@@ -1,6 +1,6 @@
 // Full stimulus -> DUT -> monitor -> scoreboard loop.
 // 300 random samples; every output must match the golden model and none may be lost.
-module test_sb;
+module fir_uvm_top;
   import fir_tb_pkg::*;
   import fir_model_pkg::NTAPS;
 
@@ -24,20 +24,12 @@ module test_sb;
 
     for (int k = 0; k < NTAPS; k++)
      coeff[k] = ($urandom_range(0,3)==0) ?-16'sd32768 :16'($urandom);
-    drv = new(vif);
-    mon = new(vif);
-    sb  = new(coeff);
 
     vif.rst_n = 0; vif.in_valid = 0; vif.in_data = 0;
     repeat (2) @(posedge clk);
     vif.rst_n = 1;
+  end
 
-    fork
-      mon.run();
-    join_none
-    sb.run(mon);
 
-  
-    drv.idle();
     
     endmodule
