@@ -1,8 +1,8 @@
 // -----------------------------------------------------------------------------
 // Class       : fir_env
 // Description : Builds the agent, scoreboard and coverage, and wires the
-//               monitor's two pipes: inputs go to the scoreboard (predict)
-//               and to coverage, outputs go to the scoreboard (compare).
+//               monitor's three pipes (inputs, outputs, reset) to both the
+//               scoreboard and coverage.
 // -----------------------------------------------------------------------------
 class fir_env extends uvm_env;
   `uvm_component_utils(fir_env)
@@ -27,5 +27,8 @@ class fir_env extends uvm_env;
     agt.mon.in_ap.connect(sb.in_i);
     agt.mon.in_ap.connect(cov.analysis_export);
     agt.mon.out_ap.connect(sb.out_o);
+    agt.mon.out_ap.connect(cov.out_i);
+    agt.mon.rst_ap.connect(sb.rst_i);
+    agt.mon.rst_ap.connect(cov.rst_i);
   endfunction
 endclass

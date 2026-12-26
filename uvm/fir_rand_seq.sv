@@ -14,18 +14,11 @@ class fir_rand_seq extends uvm_sequence #(fir_item);
   task body();
     fir_item req;
     repeat (n) begin
-      // TODO: send one randomized item (4 lines):
-      req = fir_item::type_id::create("req"); // 1. create req with the factory
-      //   1. create req with the factory
-      //   2. tell the sequencer you have an item ready
-      start_item(req);
-      //   3. randomize req (stop with `uvm_fatal("RAND", "randomize failed") if it fails)
-      if(! req.randomize()) begin
+      req = fir_item::type_id::create("req");
+      start_item(req);                  // wait until the driver wants an item
+      if (!req.randomize())
         `uvm_fatal("RAND", "randomize failed")
-      end
-      //   4. send it and wait for the driver to finish
-      finish_item(req);
-
+      finish_item(req);                 // send it, wait until it is driven
     end
   endtask
 endclass

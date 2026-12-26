@@ -2,7 +2,7 @@
 // Class       : fir_driver
 // Description : Takes fir_items from the sequencer and drives them onto
 //               fir_core's input pins through the fir_if clocking block.
-//               Each sample is held valid for one clock, then valid drops.
+//               With gap = 0 the samples are back-to-back: valid stays high.
 // -----------------------------------------------------------------------------
 class fir_driver extends uvm_driver #(fir_item);
   `uvm_component_utils(fir_driver)
@@ -15,33 +15,32 @@ class fir_driver extends uvm_driver #(fir_item);
 
   function void build_phase(uvm_phase phase);
     super.build_phase(phase);
-    // TODO A: get the virtual interface "vif" from config_db into vif;
-    //         if it's not found, stop with `uvm_fatal("NOVIF", "virtual interface not found")
-       if (!uvm_config_db #( virtual fir_if )::get(this, "", "vif", vif))
+    if (!uvm_config_db #(virtual fir_if)::get(this, "", "vif", vif))
       `uvm_fatal("NOVIF", "virtual interface not found")
-
   endfunction
 
-  task run_phase(uvm_phase phase);
-    vif.drv_cb.in_valid <= '0;          // idle until the first item
-    vif.drv_cb.in_data  <= '0;
-   wait(vif.rst_n == 1'b1); // wait for reset to be deasserted
-    forever begin
-      // TODO B (4 parts):
-      //   1. get the next item from the sequencer into req
-           seq_item_port.get_next_item(req);
-      //   2. on the next clock (@(vif.drv_cb)): set in_valid to 1 and in_data to req.sample
-           @(vif.drv_cb)
-              vif.drv_cb.in_valid <= 1'b1;
-              vif.drv_cb.in_data <= req.sample;
-            
-      //   3. on the clock after that: set in_valid back to 0
-            @(vif.drv_cb)
-              vif.drv_cb.in_valid <= 1'b0;
-            
-      //   4. tell the sequencer this item is done
-            seq_item_port.item_done();
+  // One clock with no sample. The data is random junk, which fir_core must ignore.
+  task idle();
+    @(vif.drv_cb);
+    vif.drv_cb.in_valid <= 1'b0;
+    vif.drv_cb.in_data  <= 16'($urandom);
+  endtask
 
+  task run_phase(uvm_phase phase);
+    forever begin
+      seq_item_port.try_next_item(req);    // null if no sample is ready
+      if (req == null) begin
+        idle();
+        continue;
+      end
+
+      repeat (req.gap) idle();
+      while (!vif.rst_n) idle();           // hold the sample until reset is over
+
+      @(vif.drv_cb);
+      vif.drv_cb.in_valid <= 1'b1;
+      vif.drv_cb.in_data  <= req.sample;
+      seq_item_port.item_done();
     end
   endtask
 endclass

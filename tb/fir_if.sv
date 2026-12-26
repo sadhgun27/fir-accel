@@ -9,6 +9,7 @@ interface fir_if (input logic clk);
   logic signed [15:0] in_data;
   logic               out_valid;
   logic signed [15:0] out_data;
+  logic signed [15:0] coeff [fir_model_pkg::NTAPS];   // used by the UVM testbench only
 
   // Driver side: outputs change 1 time unit after the clock edge (no race)
   clocking drv_cb @(posedge clk);
