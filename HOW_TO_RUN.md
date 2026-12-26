@@ -43,6 +43,16 @@ verilator --version     # should print Verilator 5.052 or newer
 z3 --version
 ```
 
+**UVM library** (only needed for `make uvm`). This is the Accellera UVM library
+with small changes so that Verilator accepts it:
+
+```
+git clone https://github.com/verilator/uvm.git ~/tools/uvm-verilator
+git -C ~/tools/uvm-verilator checkout 656f20d    # the version tested here
+```
+
+If you put it somewhere else, add `UVM_HOME=/your/path` to the `make uvm` command.
+
 ## 2. Run the tests
 
 From the `fir-accel` folder:
@@ -56,6 +66,8 @@ Other commands:
 ```
 make test_sb       # run one test: test_model, test_delay, test_mac,
                    # test_txn, test_drv, test_sb or test_corners
+make uvm           # run the UVM testbench with 20 random seeds
+make uvm SEEDS=5   # the same with fewer seeds
 make lint          # check the RTL with all Verilator warnings on
 make clean         # delete the build output (obj_dir/)
 ```
@@ -75,6 +87,13 @@ All tests passed.
 `All tests passed.` at the end means every test passed. If a test fails,
 `make` stops there and prints the FAIL or MISMATCH lines.
 
+`make uvm` takes a minute or two to build the first time. Then it prints one line
+per seed:
+
+```
+seed 1 PASS  input 100%, spacing 100%, -1x-1 100%, output 100%, reset while busy 100%
+```
+
 ## 4. If something goes wrong
 
 | Problem | Fix |
@@ -82,4 +101,7 @@ All tests passed.
 | `verilator: command not found` | Verilator is not installed or not on your `PATH` (step 1) |
 | Errors about `class`, `randomize`, `mailbox` or clocking blocks | Your Verilator is too old: install 5.052 |
 | `randomize failed`, or an error that mentions a solver or z3 | Install z3, then rebuild Verilator if you built it from source |
+| `UVM library not found` | Clone it (step 1), or set `UVM_HOME` |
+| A UVM seed fails | Open `obj_dir/uvm/seed_<n>.log` |
+| `make` fails but prints no FAIL or MISMATCH line | A build was interrupted: run `make clean`, then try again |
 | A test fails to build | Open `obj_dir/<test name>/build.log` for the full error |
